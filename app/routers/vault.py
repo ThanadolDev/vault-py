@@ -1,15 +1,20 @@
+import re
 from datetime import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.database import get_db
 from app.models import Vault, ApiKey
 from app.crypto import encrypt, decrypt, generate_api_key
 from app.auth import hash_key, verify_admin, get_api_key
+from app.limiter import limiter
 
 router = APIRouter()
+
+_VAULT_NAME_RE = re.compile(r'^[a-zA-Z0-9_-]+$')
 
 
 # ── Schemas ──────────────────────────────────────────────────────────────────
@@ -17,6 +22,23 @@ router = APIRouter()
 class VaultCreate(BaseModel):
     name: str
     description: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 100:
+            raise ValueError("Vault name must be 1–100 characters")
+        if not _VAULT_NAME_RE.match(v):
+            raise ValueError("Vault name may only contain letters, numbers, hyphens, and underscores")
+        return v.lower()
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v: str) -> str:
+        if len(v) > 500:
+            raise ValueError("Description must be 500 characters or fewer")
+        return v
 
 
 class VaultResponse(BaseModel):
@@ -33,6 +55,14 @@ class VaultResponse(BaseModel):
 class ApiKeyCreate(BaseModel):
     name: str
     vault_name: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_key_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 100:
+            raise ValueError("Key name must be 1–100 characters")
+        return v
 
 
 class ApiKeyResponse(BaseModel):
@@ -58,7 +88,8 @@ class ApiKeyCreated(BaseModel):
 # ── Vault CRUD ────────────────────────────────────────────────────────────────
 
 @router.get("/vaults", response_model=list[VaultResponse])
-def list_vaults(db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("60/minute")
+def list_vaults(request: Request, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vaults = db.query(Vault).order_by(Vault.created_at.desc()).all()
     return [
         VaultResponse(
@@ -74,7 +105,8 @@ def list_vaults(db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
 
 
 @router.post("/vaults", response_model=VaultResponse, status_code=status.HTTP_201_CREATED)
-def create_vault(data: VaultCreate, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("30/minute")
+def create_vault(request: Request, data: VaultCreate, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     existing = db.query(Vault).filter(Vault.name == data.name).first()
     if existing:
         raise HTTPException(status_code=409, detail=f"Vault '{data.name}' already exists")
@@ -93,7 +125,16 @@ def create_vault(data: VaultCreate, db: Session = Depends(get_db), _: bool = Dep
 
 
 @router.put("/vaults/{name}/content")
-def upload_env_content(name: str, content: str = Form(...), db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("30/minute")
+def upload_env_content(
+    request: Request,
+    name: str,
+    content: str = Form(...),
+    db: Session = Depends(get_db),
+    _: bool = Depends(verify_admin),
+):
+    if len(content) > 1_000_000:  # 1 MB limit
+        raise HTTPException(status_code=413, detail="Content exceeds 1 MB limit")
     vault = db.query(Vault).filter(Vault.name == name).first()
     if not vault:
         raise HTTPException(status_code=404, detail=f"Vault '{name}' not found")
@@ -104,11 +145,20 @@ def upload_env_content(name: str, content: str = Form(...), db: Session = Depend
 
 
 @router.post("/vaults/{name}/upload")
-async def upload_env_file(name: str, file: UploadFile = File(...), db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("30/minute")
+async def upload_env_file(
+    request: Request,
+    name: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _: bool = Depends(verify_admin),
+):
+    content = await file.read(1_000_001)
+    if len(content) > 1_000_000:
+        raise HTTPException(status_code=413, detail="File exceeds 1 MB limit")
     vault = db.query(Vault).filter(Vault.name == name).first()
     if not vault:
         raise HTTPException(status_code=404, detail=f"Vault '{name}' not found")
-    content = await file.read()
     vault.encrypted_content = encrypt(content.decode("utf-8", errors="replace"))
     vault.updated_at = datetime.utcnow()
     db.commit()
@@ -116,7 +166,8 @@ async def upload_env_file(name: str, file: UploadFile = File(...), db: Session =
 
 
 @router.delete("/vaults/{name}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_vault(name: str, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("30/minute")
+def delete_vault(request: Request, name: str, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vault = db.query(Vault).filter(Vault.name == name).first()
     if not vault:
         raise HTTPException(status_code=404, detail=f"Vault '{name}' not found")
@@ -127,7 +178,8 @@ def delete_vault(name: str, db: Session = Depends(get_db), _: bool = Depends(ver
 # ── API Key management ────────────────────────────────────────────────────────
 
 @router.get("/keys", response_model=list[ApiKeyResponse])
-def list_keys(db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("60/minute")
+def list_keys(request: Request, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     keys = db.query(ApiKey).order_by(ApiKey.created_at.desc()).all()
     return [
         ApiKeyResponse(
@@ -144,7 +196,8 @@ def list_keys(db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
 
 
 @router.post("/keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED)
-def create_api_key(data: ApiKeyCreate, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("20/minute")
+def create_api_key(request: Request, data: ApiKeyCreate, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vault_id = None
     vault_name = None
     if data.vault_name:
@@ -176,7 +229,8 @@ def create_api_key(data: ApiKeyCreate, db: Session = Depends(get_db), _: bool = 
 
 
 @router.delete("/keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_api_key(key_id: int, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("30/minute")
+def delete_api_key(request: Request, key_id: int, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     key = db.query(ApiKey).filter(ApiKey.id == key_id).first()
     if not key:
         raise HTTPException(status_code=404, detail="API key not found")
@@ -185,7 +239,8 @@ def delete_api_key(key_id: int, db: Session = Depends(get_db), _: bool = Depends
 
 
 @router.patch("/keys/{key_id}/toggle")
-def toggle_api_key(key_id: int, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
+@limiter.limit("30/minute")
+def toggle_api_key(request: Request, key_id: int, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     key = db.query(ApiKey).filter(ApiKey.id == key_id).first()
     if not key:
         raise HTTPException(status_code=404, detail="API key not found")
@@ -197,7 +252,9 @@ def toggle_api_key(key_id: int, db: Session = Depends(get_db), _: bool = Depends
 # ── Fetch env (requires API key) ──────────────────────────────────────────────
 
 @router.get("/env/{vault_name}")
+@limiter.limit("120/minute")
 def get_env(
+    request: Request,
     vault_name: str,
     db: Session = Depends(get_db),
     api_key: ApiKey = Depends(get_api_key),
@@ -215,5 +272,4 @@ def get_env(
     if not vault.encrypted_content:
         raise HTTPException(status_code=404, detail="Vault is empty")
 
-    content = decrypt(vault.encrypted_content)
-    return {"vault": vault_name, "content": content}
+    return {"vault": vault_name, "content": decrypt(vault.encrypted_content)}

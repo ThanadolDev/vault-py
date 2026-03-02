@@ -5,6 +5,7 @@ vault.db
 *.db
 *.sqlite
 *.sqlite3
+vault.key
 
 # Python
 __pycache__/
