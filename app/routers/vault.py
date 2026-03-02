@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from app.database import get_db
 from app.models import Vault, ApiKey
 from app.crypto import encrypt, decrypt, generate_api_key
-from app.auth import hash_key, get_api_key
+from app.auth import hash_key, verify_admin, get_api_key
 
 router = APIRouter()
 
@@ -58,7 +58,7 @@ class ApiKeyCreated(BaseModel):
 # ── Vault CRUD ────────────────────────────────────────────────────────────────
 
 @router.get("/vaults", response_model=list[VaultResponse])
-def list_vaults(db: Session = Depends(get_db)):
+def list_vaults(db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vaults = db.query(Vault).order_by(Vault.created_at.desc()).all()
     return [
         VaultResponse(
@@ -74,7 +74,7 @@ def list_vaults(db: Session = Depends(get_db)):
 
 
 @router.post("/vaults", response_model=VaultResponse, status_code=status.HTTP_201_CREATED)
-def create_vault(data: VaultCreate, db: Session = Depends(get_db)):
+def create_vault(data: VaultCreate, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     existing = db.query(Vault).filter(Vault.name == data.name).first()
     if existing:
         raise HTTPException(status_code=409, detail=f"Vault '{data.name}' already exists")
@@ -93,7 +93,7 @@ def create_vault(data: VaultCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/vaults/{name}/content")
-def upload_env_content(name: str, content: str = Form(...), db: Session = Depends(get_db)):
+def upload_env_content(name: str, content: str = Form(...), db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vault = db.query(Vault).filter(Vault.name == name).first()
     if not vault:
         raise HTTPException(status_code=404, detail=f"Vault '{name}' not found")
@@ -104,7 +104,7 @@ def upload_env_content(name: str, content: str = Form(...), db: Session = Depend
 
 
 @router.post("/vaults/{name}/upload")
-async def upload_env_file(name: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_env_file(name: str, file: UploadFile = File(...), db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vault = db.query(Vault).filter(Vault.name == name).first()
     if not vault:
         raise HTTPException(status_code=404, detail=f"Vault '{name}' not found")
@@ -116,7 +116,7 @@ async def upload_env_file(name: str, file: UploadFile = File(...), db: Session =
 
 
 @router.delete("/vaults/{name}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_vault(name: str, db: Session = Depends(get_db)):
+def delete_vault(name: str, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vault = db.query(Vault).filter(Vault.name == name).first()
     if not vault:
         raise HTTPException(status_code=404, detail=f"Vault '{name}' not found")
@@ -127,7 +127,7 @@ def delete_vault(name: str, db: Session = Depends(get_db)):
 # ── API Key management ────────────────────────────────────────────────────────
 
 @router.get("/keys", response_model=list[ApiKeyResponse])
-def list_keys(db: Session = Depends(get_db)):
+def list_keys(db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     keys = db.query(ApiKey).order_by(ApiKey.created_at.desc()).all()
     return [
         ApiKeyResponse(
@@ -144,7 +144,7 @@ def list_keys(db: Session = Depends(get_db)):
 
 
 @router.post("/keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED)
-def create_api_key(data: ApiKeyCreate, db: Session = Depends(get_db)):
+def create_api_key(data: ApiKeyCreate, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     vault_id = None
     vault_name = None
     if data.vault_name:
@@ -176,7 +176,7 @@ def create_api_key(data: ApiKeyCreate, db: Session = Depends(get_db)):
 
 
 @router.delete("/keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_api_key(key_id: int, db: Session = Depends(get_db)):
+def delete_api_key(key_id: int, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     key = db.query(ApiKey).filter(ApiKey.id == key_id).first()
     if not key:
         raise HTTPException(status_code=404, detail="API key not found")
@@ -185,7 +185,7 @@ def delete_api_key(key_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/keys/{key_id}/toggle")
-def toggle_api_key(key_id: int, db: Session = Depends(get_db)):
+def toggle_api_key(key_id: int, db: Session = Depends(get_db), _: bool = Depends(verify_admin)):
     key = db.query(ApiKey).filter(ApiKey.id == key_id).first()
     if not key:
         raise HTTPException(status_code=404, detail="API key not found")
