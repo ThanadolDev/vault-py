@@ -105,26 +105,6 @@
 
     .header h1 { font-size: 20px; font-weight: 600; }
 
-    .auth-badge {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .auth-dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: var(--red);
-    }
-
-    .auth-dot.ok { background: var(--green); }
-
     /* ── Content ── */
     .content {
       padding: 32px;
@@ -133,28 +113,6 @@
 
     .page { display: none; }
     .page.active { display: block; }
-
-    /* ── Login overlay ── */
-    .login-overlay {
-      position: fixed; inset: 0;
-      background: rgba(0,0,0,0.8);
-      backdrop-filter: blur(6px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-    }
-
-    .login-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 40px;
-      width: 380px;
-    }
-
-    .login-card h2 { font-size: 22px; margin-bottom: 8px; }
-    .login-card p { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
 
     /* ── Cards ── */
     .card {
@@ -412,20 +370,6 @@
 </head>
 <body>
 
-<!-- Login Overlay -->
-<div class="login-overlay" id="loginOverlay">
-  <div class="login-card">
-    <h2>🔐 Vault-Py</h2>
-    <p>Enter your admin password to continue</p>
-    <div class="alert alert-error" id="loginError"></div>
-    <div class="form-group">
-      <label>Admin Password</label>
-      <input type="password" id="adminPassword" placeholder="Enter password..." autofocus />
-    </div>
-    <button class="btn btn-primary" style="width:100%" onclick="login()">Unlock Vault</button>
-  </div>
-</div>
-
 <!-- Sidebar -->
 <aside class="sidebar">
   <div class="logo">
@@ -455,10 +399,6 @@
 <main class="main">
   <div class="header">
     <h1 id="pageTitle">Dashboard</h1>
-    <div class="auth-badge">
-      <div class="auth-dot" id="authDot"></div>
-      <span id="authStatus">Not authenticated</span>
-    </div>
   </div>
 
   <div class="content">
@@ -748,42 +688,6 @@ require(<span class="str">"fs"</span>).writeFileSync(<span class="str">".env"</s
 </div>
 
 <script>
-  let adminPass = "";
-  let authenticated = false;
-
-  // ── Auth ──────────────────────────────────────────────────────────────────
-
-  document.getElementById("adminPassword").addEventListener("keydown", e => {
-    if (e.key === "Enter") login();
-  });
-
-  async function login() {
-    const pw = document.getElementById("adminPassword").value;
-    if (!pw) return;
-
-    try {
-      const res = await fetch("/api/vaults", {
-        headers: { Authorization: "Basic " + btoa("admin:" + pw) }
-      });
-      if (res.ok) {
-        adminPass = pw;
-        authenticated = true;
-        document.getElementById("loginOverlay").style.display = "none";
-        document.getElementById("authDot").classList.add("ok");
-        document.getElementById("authStatus").textContent = "Authenticated";
-        loadAll();
-      } else {
-        showAlert("loginError", "Invalid password", "error");
-      }
-    } catch {
-      showAlert("loginError", "Connection error", "error");
-    }
-  }
-
-  function authHeader() {
-    return { Authorization: "Basic " + btoa("admin:" + adminPass) };
-  }
-
   // ── Navigation ────────────────────────────────────────────────────────────
 
   const titles = {
@@ -806,7 +710,6 @@ require(<span class="str">"fs"</span>).writeFileSync(<span class="str">".env"</s
   // ── Load data ─────────────────────────────────────────────────────────────
 
   async function apiFetch(path, opts = {}) {
-    opts.headers = { ...authHeader(), ...(opts.headers || {}) };
     const res = await fetch(path, opts);
     return res;
   }
