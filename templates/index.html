@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vault-Py — Secure Env Storage</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #242736;
+      --border: #2e3248;
+      --accent: #6c63ff;
+      --accent-hover: #7c74ff;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+      --text: #e2e8f0;
+      --muted: #8b92a8;
+      --radius: 10px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 220px;
+      min-height: 100vh;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 24px 0;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 20px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    .logo-text { font-size: 18px; font-weight: 700; }
+
+    .nav { padding: 16px 0; }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 20px;
+      cursor: pointer;
+      color: var(--muted);
+      border-radius: 0;
+      transition: all 0.15s;
+      font-size: 14px;
+      font-weight: 500;
+      border-left: 3px solid transparent;
+    }
+
+    .nav-item:hover { color: var(--text); background: var(--surface2); }
+    .nav-item.active {
+      color: var(--accent);
+      background: rgba(108,99,255,0.08);
+      border-left-color: var(--accent);
+    }
+
+    .nav-item .icon { font-size: 16px; }
+
+    /* ── Main ── */
+    .main {
+      margin-left: 220px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .header h1 { font-size: 20px; font-weight: 600; }
+
+    .auth-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .auth-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+    }
+
+    .auth-dot.ok { background: var(--green); }
+
+    /* ── Content ── */
+    .content {
+      padding: 32px;
+      flex: 1;
+    }
+
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ── Login overlay ── */
+    .login-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.8);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .login-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 40px;
+      width: 380px;
+    }
+
+    .login-card h2 { font-size: 22px; margin-bottom: 8px; }
+    .login-card p { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .card-title { font-size: 16px; font-weight: 600; }
+
+    /* ── Form ── */
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+
+    input[type="text"], input[type="password"], textarea, select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 7px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    textarea { resize: vertical; min-height: 160px; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 13px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s;
+    }
+
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+    .btn-danger { background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.3); }
+    .btn-danger:hover { background: rgba(239,68,68,0.25); }
+
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    /* ── Table ── */
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      background: var(--surface2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+    .badge-red { background: rgba(239,68,68,0.15); color: var(--red); }
+    .badge-yellow { background: rgba(245,158,11,0.15); color: var(--yellow); }
+    .badge-purple { background: rgba(108,99,255,0.15); color: var(--accent); }
+
+    /* ── Upload area ── */
+    .upload-area {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 40px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: var(--muted);
+    }
+
+    .upload-area:hover, .upload-area.drag { border-color: var(--accent); color: var(--text); }
+    .upload-area .upload-icon { font-size: 36px; margin-bottom: 12px; }
+    .upload-area p { font-size: 14px; }
+    .upload-area input { display: none; }
+
+    /* ── Alert ── */
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .alert.show { display: flex; align-items: center; gap: 8px; }
+    .alert-success { background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.3); color: var(--green); }
+    .alert-error { background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: var(--red); }
+    .alert-info { background: rgba(108,99,255,0.12); border: 1px solid rgba(108,99,255,0.3); color: var(--accent); }
+
+    /* ── Copy key box ── */
+    .key-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px 12px;
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      font-size: 13px;
+      word-break: break-all;
+    }
+
+    .key-box .key-value { flex: 1; }
+    .copy-btn { cursor: pointer; color: var(--muted); font-size: 16px; padding: 2px; }
+    .copy-btn:hover { color: var(--accent); }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal-overlay.show { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px;
+      width: 500px;
+      max-width: 90vw;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+
+    .modal-title { font-size: 18px; font-weight: 600; }
+    .modal-close { cursor: pointer; color: var(--muted); font-size: 20px; }
+    .modal-close:hover { color: var(--text); }
+
+    /* ── Actions row ── */
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* ── Empty state ── */
+    .empty {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--muted);
+    }
+
+    .empty .empty-icon { font-size: 48px; margin-bottom: 16px; }
+    .empty h3 { font-size: 18px; color: var(--text); margin-bottom: 8px; }
+    .empty p { font-size: 14px; }
+
+    /* ── Stats ── */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .stat-label { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .stat-value { font-size: 32px; font-weight: 700; }
+
+    /* ── Code snippet ── */
+    .code-block {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      overflow-x: auto;
+      color: #a8b4d8;
+    }
+
+    .code-block .kw { color: #c678dd; }
+    .code-block .str { color: #98c379; }
+    .code-block .cm { color: #5c6370; font-style: italic; }
+
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; }
+      .stats { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Login Overlay -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <h2>🔐 Vault-Py</h2>
+    <p>Enter your admin password to continue</p>
+    <div class="alert alert-error" id="loginError"></div>
+    <div class="form-group">
+      <label>Admin Password</label>
+      <input type="password" id="adminPassword" placeholder="Enter password..." autofocus />
+    </div>
+    <button class="btn btn-primary" style="width:100%" onclick="login()">Unlock Vault</button>
+  </div>
+</div>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">🔐</div>
+    <span class="logo-text">Vault-Py</span>
+  </div>
+  <nav class="nav">
+    <div class="nav-item active" onclick="showPage('dashboard')" id="nav-dashboard">
+      <span class="icon">📊</span> Dashboard
+    </div>
+    <div class="nav-item" onclick="showPage('vaults')" id="nav-vaults">
+      <span class="icon">🗄️</span> Vaults
+    </div>
+    <div class="nav-item" onclick="showPage('upload')" id="nav-upload">
+      <span class="icon">⬆️</span> Upload Env
+    </div>
+    <div class="nav-item" onclick="showPage('keys')" id="nav-keys">
+      <span class="icon">🔑</span> API Keys
+    </div>
+    <div class="nav-item" onclick="showPage('docs')" id="nav-docs">
+      <span class="icon">📖</span> API Docs
+    </div>
+  </nav>
+</aside>
+
+<!-- Main -->
+<main class="main">
+  <div class="header">
+    <h1 id="pageTitle">Dashboard</h1>
+    <div class="auth-badge">
+      <div class="auth-dot" id="authDot"></div>
+      <span id="authStatus">Not authenticated</span>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- Dashboard -->
+    <div class="page active" id="page-dashboard">
+      <div class="stats">
+        <div class="stat-card">
+          <div class="stat-label">Total Vaults</div>
+          <div class="stat-value" id="statVaults">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">API Keys</div>
+          <div class="stat-value" id="statKeys">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Active Keys</div>
+          <div class="stat-value" id="statActive">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Quick Start</span>
+        </div>
+        <p style="color:var(--muted);font-size:14px;margin-bottom:16px">
+          Vault-Py stores your <code>.env</code> files encrypted and serves them via API.
+        </p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <button class="btn btn-primary" onclick="showPage('upload')">⬆️ Upload Env File</button>
+          <button class="btn btn-secondary" onclick="showPage('keys')">🔑 Create API Key</button>
+          <button class="btn btn-secondary" onclick="showPage('docs')">📖 View API Docs</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Recent Vaults</span>
+        </div>
+        <div id="recentVaults"><p style="color:var(--muted);font-size:14px">Loading...</p></div>
+      </div>
+    </div>
+
+    <!-- Vaults -->
+    <div class="page" id="page-vaults">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">All Vaults</span>
+          <button class="btn btn-primary btn-sm" onclick="openCreateVault()">+ New Vault</button>
+        </div>
+        <div id="alertVaults" class="alert"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Content</th>
+                <th>Updated</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="vaultsTable">
+              <tr><td colspan="5" style="text-align:center;color:var(--muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload -->
+    <div class="page" id="page-upload">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Upload Env File</span>
+        </div>
+        <div id="alertUpload" class="alert"></div>
+
+        <div class="form-group">
+          <label>Target Vault</label>
+          <select id="uploadVault">
+            <option value="">Select a vault...</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Upload .env file</label>
+          <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()"
+               ondragover="event.preventDefault();this.classList.add('drag')"
+               ondragleave="this.classList.remove('drag')"
+               ondrop="handleDrop(event)">
+            <div class="upload-icon">📂</div>
+            <p><strong>Click to upload</strong> or drag &amp; drop</p>
+            <p style="font-size:12px;margin-top:6px;color:var(--muted)">.env files only</p>
+            <input type="file" id="fileInput" accept=".env,text/*" onchange="handleFileSelect(event)" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Or paste env content directly</label>
+          <textarea id="envContent" placeholder="KEY=value&#10;DATABASE_URL=postgres://...&#10;SECRET_KEY=..."></textarea>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" onclick="uploadEnv()">⬆️ Upload to Vault</button>
+          <button class="btn btn-secondary" onclick="clearUpload()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- API Keys -->
+    <div class="page" id="page-keys">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">API Keys</span>
+          <button class="btn btn-primary btn-sm" onclick="openCreateKey()">+ New Key</button>
+        </div>
+        <div id="alertKeys" class="alert"></div>
+        <div id="newKeyBox" style="display:none" class="alert alert-info show" style="margin-bottom:16px">
+          <div>
+            <strong>New key created — copy it now, it won't be shown again!</strong>
+            <div class="key-box" style="margin-top:8px">
+              <span class="key-value" id="newKeyValue"></span>
+              <span class="copy-btn" onclick="copyText('newKeyValue', this)">📋</span>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Prefix</th>
+                <th>Vault Scope</th>
+                <th>Status</th>
+                <th>Last Used</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="keysTable">
+              <tr><td colspan="6" style="text-align:center;color:var(--muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Docs -->
+    <div class="page" id="page-docs">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">API Documentation</span>
+        </div>
+        <p style="color:var(--muted);font-size:14px;margin-bottom:24px">
+          Use these endpoints to fetch env files in your applications. Also available at
+          <a href="/docs" target="_blank" style="color:var(--accent)">/docs</a> (Swagger UI).
+        </p>
+
+        <h3 style="margin-bottom:12px;font-size:15px">Fetch env file</h3>
+        <div class="code-block"><span class="kw">GET</span> /api/env/<span class="str">{vault_name}</span>
+
+<span class="cm"># Header required:</span>
+X-API-Key: your_api_key_here
+
+<span class="cm"># Response:</span>
+{
+  "vault": <span class="str">"my-app"</span>,
+  "content": <span class="str">"KEY=value\nDATABASE_URL=..."</span>
+}</div>
+
+        <h3 style="margin:24px 0 12px;font-size:15px">Usage Examples</h3>
+
+        <div class="form-group">
+          <label>Bash / Shell</label>
+          <div class="code-block"><span class="cm"># Write env file at startup</span>
+curl -s -H <span class="str">"X-API-Key: $VAULT_API_KEY"</span> \
+  http://your-server/api/env/my-app \
+  | python3 -c <span class="str">"import sys,json; print(json.load(sys.stdin)['content'])"</span> \
+  > .env</div>
+        </div>
+
+        <div class="form-group">
+          <label>Python</label>
+          <div class="code-block">import requests
+
+resp = requests.get(
+    <span class="str">"http://your-server/api/env/my-app"</span>,
+    headers={<span class="str">"X-API-Key"</span>: <span class="str">"vk_..."</span>}
+)
+env_content = resp.json()[<span class="str">"content"</span>]
+
+<span class="cm"># Write to .env file</span>
+<span class="kw">with</span> open(<span class="str">".env"</span>, <span class="str">"w"</span>) as f:
+    f.write(env_content)</div>
+        </div>
+
+        <div class="form-group">
+          <label>Node.js</label>
+          <div class="code-block"><span class="kw">const</span> resp = <span class="kw">await</span> fetch(<span class="str">"http://your-server/api/env/my-app"</span>, {
+  headers: { <span class="str">"X-API-Key"</span>: process.env.VAULT_API_KEY }
+});
+<span class="kw">const</span> { content } = <span class="kw">await</span> resp.json();
+require(<span class="str">"fs"</span>).writeFileSync(<span class="str">".env"</span>, content);</div>
+        </div>
+
+        <div class="form-group">
+          <label>Docker / docker-compose startup</label>
+          <div class="code-block">entrypoint: |
+  sh -c "
+    curl -s -H 'X-API-Key: $$VAULT_KEY' \
+      http://vault:8000/api/env/my-app \
+      | python3 -c \"import sys,json;print(json.load(sys.stdin)['content'])\" > .env
+    exec python app.py
+  "</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</main>
+
+<!-- Create Vault Modal -->
+<div class="modal-overlay" id="createVaultModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Create New Vault</span>
+      <span class="modal-close" onclick="closeModal('createVaultModal')">✕</span>
+    </div>
+    <div id="alertCreateVault" class="alert"></div>
+    <div class="form-group">
+      <label>Vault Name</label>
+      <input type="text" id="newVaultName" placeholder="my-app, frontend, backend..." />
+    </div>
+    <div class="form-group">
+      <label>Description (optional)</label>
+      <input type="text" id="newVaultDesc" placeholder="Production environment for..." />
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="createVault()">Create Vault</button>
+      <button class="btn btn-secondary" onclick="closeModal('createVaultModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Vault Modal -->
+<div class="modal-overlay" id="editVaultModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Edit Vault: <span id="editVaultTitle"></span></span>
+      <span class="modal-close" onclick="closeModal('editVaultModal')">✕</span>
+    </div>
+    <div id="alertEditVault" class="alert"></div>
+    <div class="form-group">
+      <label>Env Content</label>
+      <textarea id="editVaultContent" placeholder="KEY=value..."></textarea>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="saveVaultContent()">Save</button>
+      <button class="btn btn-secondary" onclick="closeModal('editVaultModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create Key Modal -->
+<div class="modal-overlay" id="createKeyModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Create API Key</span>
+      <span class="modal-close" onclick="closeModal('createKeyModal')">✕</span>
+    </div>
+    <div id="alertCreateKey" class="alert"></div>
+    <div class="form-group">
+      <label>Key Name</label>
+      <input type="text" id="newKeyName" placeholder="my-app, ci-server..." />
+    </div>
+    <div class="form-group">
+      <label>Vault Scope</label>
+      <select id="newKeyVault">
+        <option value="">All vaults (global access)</option>
+      </select>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="createKey()">Create Key</button>
+      <button class="btn btn-secondary" onclick="closeModal('createKeyModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let adminPass = "";
+  let authenticated = false;
+
+  // ── Auth ──────────────────────────────────────────────────────────────────
+
+  document.getElementById("adminPassword").addEventListener("keydown", e => {
+    if (e.key === "Enter") login();
+  });
+
+  async function login() {
+    const pw = document.getElementById("adminPassword").value;
+    if (!pw) return;
+
+    try {
+      const res = await fetch("/api/vaults", {
+        headers: { Authorization: "Basic " + btoa("admin:" + pw) }
+      });
+      if (res.ok) {
+        adminPass = pw;
+        authenticated = true;
+        document.getElementById("loginOverlay").style.display = "none";
+        document.getElementById("authDot").classList.add("ok");
+        document.getElementById("authStatus").textContent = "Authenticated";
+        loadAll();
+      } else {
+        showAlert("loginError", "Invalid password", "error");
+      }
+    } catch {
+      showAlert("loginError", "Connection error", "error");
+    }
+  }
+
+  function authHeader() {
+    return { Authorization: "Basic " + btoa("admin:" + adminPass) };
+  }
+
+  // ── Navigation ────────────────────────────────────────────────────────────
+
+  const titles = {
+    dashboard: "Dashboard", vaults: "Vaults",
+    upload: "Upload Env File", keys: "API Keys", docs: "API Docs"
+  };
+
+  function showPage(name) {
+    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+    document.getElementById("page-" + name).classList.add("active");
+    document.getElementById("nav-" + name).classList.add("active");
+    document.getElementById("pageTitle").textContent = titles[name];
+    if (name === "vaults") loadVaults();
+    if (name === "keys") loadKeys();
+    if (name === "upload") loadVaultSelect("uploadVault");
+    if (name === "dashboard") loadDashboard();
+  }
+
+  // ── Load data ─────────────────────────────────────────────────────────────
+
+  async function apiFetch(path, opts = {}) {
+    opts.headers = { ...authHeader(), ...(opts.headers || {}) };
+    const res = await fetch(path, opts);
+    return res;
+  }
+
+  async function loadAll() {
+    loadDashboard();
+  }
+
+  async function loadDashboard() {
+    try {
+      const [vRes, kRes] = await Promise.all([
+        apiFetch("/api/vaults"),
+        apiFetch("/api/keys"),
+      ]);
+      const vaults = await vRes.json();
+      const keys = await kRes.json();
+      document.getElementById("statVaults").textContent = vaults.length;
+      document.getElementById("statKeys").textContent = keys.length;
+      document.getElementById("statActive").textContent = keys.filter(k => k.is_active).length;
+
+      const recent = vaults.slice(0, 5);
+      if (recent.length === 0) {
+        document.getElementById("recentVaults").innerHTML = `
+          <div class="empty">
+            <div class="empty-icon">🗄️</div>
+            <h3>No vaults yet</h3>
+            <p>Create your first vault to get started</p>
+          </div>`;
+      } else {
+        document.getElementById("recentVaults").innerHTML = `
+          <table>
+            <thead><tr><th>Name</th><th>Description</th><th>Has Content</th><th>Updated</th></tr></thead>
+            <tbody>
+              ${recent.map(v => `
+                <tr>
+                  <td><strong>${esc(v.name)}</strong></td>
+                  <td style="color:var(--muted)">${esc(v.description)}</td>
+                  <td>${v.has_content ? '<span class="badge badge-green">✓ Yes</span>' : '<span class="badge badge-yellow">Empty</span>'}</td>
+                  <td style="color:var(--muted);font-size:13px">${fmtDate(v.updated_at)}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>`;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function loadVaults() {
+    const res = await apiFetch("/api/vaults");
+    const vaults = await res.json();
+    const tbody = document.getElementById("vaultsTable");
+    if (vaults.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5">
+        <div class="empty"><div class="empty-icon">🗄️</div><h3>No vaults</h3><p>Create one above</p></div>
+      </td></tr>`;
+      return;
+    }
+    tbody.innerHTML = vaults.map(v => `
+      <tr>
+        <td><strong>${esc(v.name)}</strong></td>
+        <td style="color:var(--muted)">${esc(v.description) || "—"}</td>
+        <td>${v.has_content ? '<span class="badge badge-green">✓ Has content</span>' : '<span class="badge badge-yellow">Empty</span>'}</td>
+        <td style="color:var(--muted);font-size:13px">${fmtDate(v.updated_at)}</td>
+        <td class="actions">
+          <button class="btn btn-secondary btn-sm" onclick="openEditVault('${esc(v.name)}')">✏️ Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteVault('${esc(v.name)}')">🗑️ Delete</button>
+        </td>
+      </tr>`).join("");
+  }
+
+  async function loadKeys() {
+    const res = await apiFetch("/api/keys");
+    const keys = await res.json();
+    const tbody = document.getElementById("keysTable");
+    if (keys.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6">
+        <div class="empty"><div class="empty-icon">🔑</div><h3>No API keys</h3><p>Create one above</p></div>
+      </td></tr>`;
+      return;
+    }
+    tbody.innerHTML = keys.map(k => `
+      <tr>
+        <td><strong>${esc(k.name)}</strong></td>
+        <td><code style="font-size:13px">${esc(k.key_prefix)}…</code></td>
+        <td>${k.vault_name ? `<span class="badge badge-purple">${esc(k.vault_name)}</span>` : '<span class="badge badge-yellow">All vaults</span>'}</td>
+        <td>${k.is_active ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-red">Disabled</span>'}</td>
+        <td style="color:var(--muted);font-size:13px">${k.last_used_at ? fmtDate(k.last_used_at) : "Never"}</td>
+        <td class="actions">
+          <button class="btn btn-secondary btn-sm" onclick="toggleKey(${k.id})">${k.is_active ? "Disable" : "Enable"}</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteKey(${k.id})">🗑️</button>
+        </td>
+      </tr>`).join("");
+  }
+
+  async function loadVaultSelect(id) {
+    const res = await apiFetch("/api/vaults");
+    const vaults = await res.json();
+    const sel = document.getElementById(id);
+    const first = sel.options[0];
+    sel.innerHTML = "";
+    sel.appendChild(first);
+    vaults.forEach(v => {
+      const o = document.createElement("option");
+      o.value = v.name;
+      o.textContent = v.name;
+      sel.appendChild(o);
+    });
+  }
+
+  // ── Create Vault ──────────────────────────────────────────────────────────
+
+  function openCreateVault() {
+    document.getElementById("newVaultName").value = "";
+    document.getElementById("newVaultDesc").value = "";
+    openModal("createVaultModal");
+  }
+
+  async function createVault() {
+    const name = document.getElementById("newVaultName").value.trim();
+    const description = document.getElementById("newVaultDesc").value.trim();
+    if (!name) return showAlert("alertCreateVault", "Vault name is required", "error");
+
+    const res = await apiFetch("/api/vaults", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, description }),
+    });
+
+    if (res.ok) {
+      closeModal("createVaultModal");
+      loadVaults();
+      loadDashboard();
+    } else {
+      const err = await res.json();
+      showAlert("alertCreateVault", err.detail || "Error creating vault", "error");
+    }
+  }
+
+  // ── Edit Vault ────────────────────────────────────────────────────────────
+
+  let editingVault = "";
+
+  function openEditVault(name) {
+    editingVault = name;
+    document.getElementById("editVaultTitle").textContent = name;
+    document.getElementById("editVaultContent").value = "";
+    openModal("editVaultModal");
+  }
+
+  async function saveVaultContent() {
+    const content = document.getElementById("editVaultContent").value;
+    const fd = new FormData();
+    fd.append("content", content);
+    const res = await apiFetch(`/api/vaults/${editingVault}/content`, { method: "PUT", body: fd });
+    if (res.ok) {
+      closeModal("editVaultModal");
+      showAlert("alertVaults", `Vault '${editingVault}' updated`, "success");
+      loadVaults();
+    } else {
+      const err = await res.json();
+      showAlert("alertEditVault", err.detail || "Error", "error");
+    }
+  }
+
+  async function deleteVault(name) {
+    if (!confirm(`Delete vault '${name}'? This cannot be undone.`)) return;
+    const res = await apiFetch(`/api/vaults/${name}`, { method: "DELETE" });
+    if (res.ok || res.status === 204) {
+      showAlert("alertVaults", `Vault '${name}' deleted`, "success");
+      loadVaults();
+      loadDashboard();
+    }
+  }
+
+  // ── Upload Env ────────────────────────────────────────────────────────────
+
+  function handleFileSelect(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      document.getElementById("envContent").value = ev.target.result;
+      document.querySelector(".upload-area p").innerHTML = `<strong>${esc(file.name)}</strong> loaded`;
+    };
+    reader.readAsText(file);
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById("uploadArea").classList.remove("drag");
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        document.getElementById("envContent").value = ev.target.result;
+        document.querySelector(".upload-area p").innerHTML = `<strong>${esc(file.name)}</strong> loaded`;
+      };
+      reader.readAsText(file);
+    }
+  }
+
+  async function uploadEnv() {
+    const vaultName = document.getElementById("uploadVault").value;
+    const content = document.getElementById("envContent").value.trim();
+    if (!vaultName) return showAlert("alertUpload", "Please select a vault", "error");
+    if (!content) return showAlert("alertUpload", "No content to upload", "error");
+
+    const fd = new FormData();
+    fd.append("content", content);
+    const res = await apiFetch(`/api/vaults/${vaultName}/content`, { method: "PUT", body: fd });
+    if (res.ok) {
+      showAlert("alertUpload", `✓ Uploaded to vault '${vaultName}' successfully`, "success");
+      clearUpload();
+      loadDashboard();
+    } else {
+      const err = await res.json();
+      showAlert("alertUpload", err.detail || "Upload failed", "error");
+    }
+  }
+
+  function clearUpload() {
+    document.getElementById("envContent").value = "";
+    document.getElementById("fileInput").value = "";
+    document.querySelector(".upload-area p").innerHTML = "<strong>Click to upload</strong> or drag & drop";
+  }
+
+  // ── API Keys ──────────────────────────────────────────────────────────────
+
+  async function openCreateKey() {
+    await loadVaultSelect("newKeyVault");
+    document.getElementById("newKeyName").value = "";
+    document.getElementById("newKeyBox").style.display = "none";
+    openModal("createKeyModal");
+  }
+
+  async function createKey() {
+    const name = document.getElementById("newKeyName").value.trim();
+    const vault_name = document.getElementById("newKeyVault").value || null;
+    if (!name) return showAlert("alertCreateKey", "Key name is required", "error");
+
+    const res = await apiFetch("/api/keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, vault_name }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      closeModal("createKeyModal");
+      document.getElementById("newKeyValue").textContent = data.key;
+      document.getElementById("newKeyBox").style.display = "block";
+      showAlert("alertKeys", `API key '${name}' created. Copy it now!`, "success");
+      loadKeys();
+    } else {
+      const err = await res.json();
+      showAlert("alertCreateKey", err.detail || "Error", "error");
+    }
+  }
+
+  async function toggleKey(id) {
+    const res = await apiFetch(`/api/keys/${id}/toggle`, { method: "PATCH" });
+    if (res.ok) loadKeys();
+  }
+
+  async function deleteKey(id) {
+    if (!confirm("Delete this API key? Any services using it will lose access.")) return;
+    const res = await apiFetch(`/api/keys/${id}`, { method: "DELETE" });
+    if (res.ok || res.status === 204) {
+      showAlert("alertKeys", "API key deleted", "success");
+      loadKeys();
+    }
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  function openModal(id) { document.getElementById(id).classList.add("show"); }
+  function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+
+  function showAlert(id, msg, type) {
+    const el = document.getElementById(id);
+    el.className = `alert alert-${type} show`;
+    el.textContent = msg;
+    setTimeout(() => el.classList.remove("show"), 4000);
+  }
+
+  function esc(s) {
+    return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  function fmtDate(d) {
+    return new Date(d + "Z").toLocaleString();
+  }
+
+  function copyText(id, btn) {
+    const text = document.getElementById(id).textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = "✓";
+      setTimeout(() => btn.textContent = "📋", 2000);
+    });
+  }
+
+  // Close modal on backdrop click
+  document.querySelectorAll(".modal-overlay").forEach(m => {
+    m.addEventListener("click", e => { if (e.target === m) m.classList.remove("show"); });
+  });
+</script>
+</body>
+</html>
